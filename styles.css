@@ -750,7 +750,7 @@ a {
 }
 
 .countdown-reveal.is-revealed {
-  max-height: 260px;
+  max-height: 420px;
   opacity: 1;
   transform: translateY(0);
   margin-top: 32px;
@@ -759,40 +759,32 @@ a {
 .countdown__label {
   margin: 0 0 16px;
   font-family: var(--font-cinzel);
-  font-size: 11px;
-  letter-spacing: 0.25em;
+  font-size: clamp(10px, 2.5vw, 12px);
+  letter-spacing: clamp(0.16em, 0.5vw, 0.25em);
   color: var(--sage-deep);
 }
 
 .countdown__grid {
-  display: flex;
-  justify-content: center;
-  gap: 12px;
-}
-
-@media (min-width: 640px) {
-  .countdown__grid {
-    gap: 24px;
-  }
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: clamp(8px, 2.5vw, 22px);
+  width: 100%;
+  max-width: 440px;
+  margin: 0 auto;
 }
 
 .countdown__box {
   display: flex;
   flex-direction: column;
   align-items: center;
-  min-width: 68px;
-}
-
-@media (min-width: 640px) {
-  .countdown__box {
-    min-width: 90px;
-  }
+  min-width: 0;
 }
 
 .countdown__num-wrap {
   width: 100%;
   aspect-ratio: 1;
-  border-radius: 16px;
+  padding: 4px;
+  border-radius: clamp(12px, 3vw, 18px);
   background: var(--white);
   border: 1px solid var(--gold-soft);
   box-shadow: var(--shadow-soft);
@@ -803,17 +795,19 @@ a {
 
 .countdown__num-wrap span {
   font-family: var(--font-cinzel);
-  font-size: clamp(24px, 5vw, 36px);
+  font-size: clamp(20px, 5.5vw, 36px);
+  line-height: 1;
   color: var(--rose-deep);
   font-variant-numeric: tabular-nums;
 }
 
 .countdown__unit {
   margin-top: 8px;
-  font-size: 11px;
-  letter-spacing: 0.18em;
+  font-size: clamp(9px, 2.3vw, 12px);
+  letter-spacing: clamp(0.05em, 0.35vw, 0.18em);
   text-transform: uppercase;
   color: var(--sage-deep);
+  white-space: nowrap;
 }
 
 /* Events Schedule */
@@ -832,6 +826,11 @@ a {
 @media (min-width: 768px) {
   .events-list {
     grid-template-columns: repeat(2, 1fr);
+  }
+
+  .events-list--single {
+    grid-template-columns: minmax(0, 440px);
+    justify-content: center;
   }
 }
 

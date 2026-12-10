@@ -83,7 +83,6 @@
     renderEvents();
     renderFamilies();
     renderCarousel();
-    renderRsvpEvents();
     startCountdown();
   }
 
@@ -574,6 +573,7 @@
     if (!container) return;
     const events = getFilteredEvents();
     container.innerHTML = '';
+    container.classList.toggle('events-list--single', events.length === 1);
 
     events.forEach(ev => {
       const article = document.createElement('article');
@@ -584,17 +584,19 @@
       if (ev.image) {
         const img = document.createElement('img');
         img.src = ev.image;
-        img.alt = ev.title;
+        img.alt = ev.title || 'Wedding event';
         img.loading = 'lazy';
         banner.append(img);
       }
-      const overlay = document.createElement('div');
-      overlay.className = 'event-card__banner-overlay';
-      overlay.innerHTML = `
-        <p class="event-card__subtitle">${ev.subtitle || ''}</p>
-        <h3 class="event-card__title">${ev.title}</h3>
-      `;
-      banner.append(overlay);
+      if (ev.title || ev.subtitle) {
+        const overlay = document.createElement('div');
+        overlay.className = 'event-card__banner-overlay';
+        overlay.innerHTML = `
+          ${ev.subtitle ? `<p class="event-card__subtitle">${ev.subtitle}</p>` : ''}
+          ${ev.title ? `<h3 class="event-card__title">${ev.title}</h3>` : ''}
+        `;
+        banner.append(overlay);
+      }
 
       const body = document.createElement('div');
       body.className = 'event-card__body';
@@ -781,34 +783,10 @@
     renderList('groomParentsList', config.groomParents);
   }
 
-  function renderRsvpEvents() {
-    const grid = $('#rsvpEventsGrid');
-    if (!grid) return;
-    const events = getFilteredEvents();
-    grid.innerHTML = '';
-
-    events.forEach((ev, idx) => {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'rsvp-event-option is-selected';
-      btn.dataset.eventId = ev.id;
-      btn.innerHTML = `
-        <div>
-          <span class="rsvp-event-option__title">Day ${idx + 1}: ${ev.title}</span>
-          <span class="rsvp-event-option__date">${ev.dateLabel || ''}</span>
-        </div>
-        <span class="rsvp-event-option__check" aria-hidden="true">✓</span>
-      `;
-      btn.addEventListener('click', () => btn.classList.toggle('is-selected'));
-      grid.append(btn);
-    });
-  }
-
   function initRsvpForm() {
     const form = $('#rsvpForm');
     const attendingSelect = $('#attendingSelect');
     const guestCountGroup = $('#guestCountGroup');
-    const rsvpEventsGroup = $('#rsvpEventsGroup');
     const rsvpSuccess = $('#rsvpSuccess');
     const resetBtn = $('#rsvpResetBtn');
 
@@ -817,7 +795,6 @@
     attendingSelect.addEventListener('change', () => {
       const isYes = attendingSelect.value === 'yes';
       guestCountGroup.hidden = !isYes;
-      rsvpEventsGroup.hidden = !isYes;
     });
 
     form.addEventListener('submit', e => {
@@ -827,21 +804,15 @@
         showToast('Please enter your full name.');
         return;
       }
-      const phone = $('#guestPhone').value.trim();
       const attending = attendingSelect.value === 'yes';
       const guests = $('#guestCount').value;
-      const message = $('#guestMessage').value.trim();
-      const selectedEvents = $$('.rsvp-event-option.is-selected', form).map(el => el.dataset.eventId);
 
       const waPhone = String(config.rsvpPhone || '').replace(/\D/g, '');
       if (waPhone) {
         const summary = [
           `Hello! RSVP from ${name}`,
-          `Status: ${attending ? `Joyfully Accepts (${guests} guest/s)` : 'Regretfully Declines'}`,
-          attending && selectedEvents.length ? `Events: ${selectedEvents.join(', ')}` : '',
-          phone ? `Phone: ${phone}` : '',
-          message ? `Message: ${message}` : ''
-        ].filter(Boolean).join('\n');
+          `Status: ${attending ? `Joyfully Accepts (${guests} guest/s)` : 'Regretfully Declines'}`
+        ].join('\n');
         window.open(`https://wa.me/${waPhone}?text=${encodeURIComponent(summary)}`, '_blank', 'noopener');
       }
 
@@ -904,7 +875,7 @@
   openButton.addEventListener('click', openInvitation);
   musicToggle.addEventListener('click', toggleMusic);
   $('#scratchRevealBtn').addEventListener('click', revealScratchCard);
-  $('#shareButton').addEventListener('click', shareInvitation);
+  if ($('#shareButton')) $('#shareButton').addEventListener('click', shareInvitation);
   audio.addEventListener('ended', () => {
     isPlaying = false;
     updateMusicUI();
