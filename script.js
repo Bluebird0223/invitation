@@ -154,8 +154,9 @@
     intro.classList.add('is-opening');
     openButton.disabled = true;
 
-    // Attempt to start music on user gesture
+    // Attempt to start music in loop on user gesture
     if (audio.src) {
+      audio.loop = true;
       audio.volume = 0.45;
       audio.play().then(() => {
         isPlaying = true;
