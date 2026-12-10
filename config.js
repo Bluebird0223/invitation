@@ -106,10 +106,8 @@ window.INVITATION_CONFIG = {
   envelopeImage: "assets/envelope.png",
   musicFile: "assets/audio/peaceful-background.mp3",
   galleryImages: [
-    { src: "assets/buddha-hero.jpg", alt: "Golden Buddha statue at sunrise", caption: "Peace begins within" },
-    { src: "assets/lotus-detail.jpg", alt: "White lotus flower and green leaves", caption: "Bloom with compassion" },
-    { src: "assets/envelope.png", alt: "Navy envelope with a golden lotus seal", caption: "A heartfelt invitation" },
-    { src: "assets/buddha-hero.jpg", alt: "Blessings of harmony", caption: "Together, our journey begins" },
-    { src: "assets/lotus-detail.jpg", alt: "Pure lotus blossom", caption: "Forever and always" }
+    { src: "assets/gallery/photo1.jpeg", alt: "Cherished moment 1", caption: "Together, our journey begins" },
+    { src: "assets/gallery/photo2.jpeg", alt: "Cherished moment 2", caption: "Hand in hand, heart to heart" },
+    { src: "assets/gallery/photo3.jpeg", alt: "Cherished moment 3", caption: "Forever and always" }
   ]
 };
