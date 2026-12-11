@@ -1,226 +1,151 @@
 <!DOCTYPE html>
-<html lang="en">
-
+<html lang="en" class="is-intro">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#fbf8f2" />
-  <meta name="description" content="Wedding Invitation — Join us for our celebrations." />
-  <title>Wedding Invitation</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link
-    href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600;700&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,600&family=DM+Sans:wght@400;500;600;700&family=Great+Vibes&display=swap"
-    rel="stylesheet" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#1a0207" />
+  <meta name="format-detection" content="telephone=no, date=no, address=no, email=no" />
+  <meta name="description" content="Gautami &amp; Naitik · 1st February 2027 — Wedding Invitation" />
+  <title>Gautami &amp; Naitik · 1st February 2027</title>
+
+  <link rel="preload" href="assets/ruby-hour/media/film-ruby-first.jpg" as="image" />
+  <link rel="preload" href="assets/ruby-hour/fonts/Corinthia-normal-400.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="assets/ruby-hour/fonts/CormorantGaramond-normal-2.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="styles.css" />
   <script src="config.js" defer></script>
   <script src="script.js" defer></script>
 </head>
-
 <body>
-  <!-- Continuous falling rose/lotus petals & snow -->
-  <div class="petals-layer" id="petalsLayer" aria-hidden="true"></div>
-  <div class="snow-layer" id="snowLayer" aria-hidden="true"></div>
-  <!-- Confetti celebration canvas -->
-  <canvas class="confetti-canvas" id="confettiCanvas" aria-hidden="true"></canvas>
+  <!-- Continuous falling red & gold glitter matching the 3D intro -->
+  <div class="glitter-layer" id="glitterLayer" aria-hidden="true"></div>
 
-  <!-- Opening Envelope Scene -->
-  <section class="intro" id="intro" aria-label="Invitation envelope">
-    <div class="intro__light intro__light--one" aria-hidden="true"></div>
-    <div class="intro__light intro__light--two" aria-hidden="true"></div>
+  <!-- Floating Mute/Unmute Music Button -->
+  <button class="music-toggle" id="musicToggle" type="button" aria-pressed="false" aria-label="Toggle background music" hidden>
+    <span class="music-toggle__icon" id="musicIcon" aria-hidden="true">♫</span>
+  </button>
 
-    <div class="intro__topline">
-      <span class="topline-mark">✦</span>
-      <span id="introKicker">WITH BLESSINGS OF LORD BUDDHA</span>
-      <span class="topline-mark">✦</span>
+  <!-- 0 · Opening 3D Glitter & Velvet Curtain Video -->
+  <header class="intro" id="intro" role="button" tabindex="0" aria-label="A wall of red glitter. Blow on your phone or tap to open the invitation">
+    <img class="intro__blur" src="assets/ruby-hour/media/film-ruby-first.jpg" alt="" aria-hidden="true" />
+    <div class="intro__box">
+      <video class="intro__v" id="film" poster="assets/ruby-hour/media/film-ruby-first.jpg" muted playsinline webkit-playsinline preload="auto" disablepictureinpicture aria-label="Red glitter falls away and the velvet curtain opens"></video>
+      <img class="intro__still" src="assets/ruby-hour/media/film-ruby-first.jpg" alt="" aria-hidden="true" />
+      <canvas class="intro__seq" id="anim" aria-hidden="true"></canvas>
+      <img class="intro__last" src="assets/ruby-hour/media/film-ruby-last.jpg" alt="" aria-hidden="true" />
+    </div>
+    <div class="intro__shade" aria-hidden="true"></div>
+    <div class="intro__veil" aria-hidden="true"></div>
+
+    <div class="intro__top">
+      <p class="intro__blessing" id="blessingHeader">|| Namo Buddhaya ||</p>
+      <p class="intro__for" id="introFor">An invitation is hiding under the glitter</p>
+      <span class="intro__mono" id="introMono">G &amp; N</span>
     </div>
 
-    <div class="envelope-stage" id="envelopeStage">
-      <div class="envelope-stage__halo" aria-hidden="true"></div>
-      <div class="envelope-card">
-        <div class="envelope-card__flap" aria-hidden="true"></div>
-        <div class="envelope-stage__seal" aria-hidden="true">
-          <span class="dharma-wheel">☸</span>
-        </div>
-        <div class="envelope-stage__copy">
-          <p class="eyebrow">YOU ARE CORDIALLY INVITED</p>
-          <h1 id="introTitle">You Are Cordially Invited</h1>
-          <p class="intro-couple" id="introCouple">Gautami &amp; Naitik</p>
-          <p class="intro-subtitle" id="introSubtitle">Tap to open your invitation</p>
-          <button class="open-button" id="openInvitation" type="button">
-            <span class="open-button__lotus" aria-hidden="true">❋</span>
-            <span>Open Invitation</span>
-            <span class="open-button__arrow" aria-hidden="true">↗</span>
-          </button>
-        </div>
-      </div>
+    <div class="intro__hint">
+      <p class="intro__blow" id="introBlow">Blow on the glitter</p>
+      <p class="intro__or" id="introOr">or simply tap</p>
+      <div class="meter" aria-hidden="true"><i id="meter"></i></div>
     </div>
 
-    <div class="intro__bottomline">
-      <span>PEACE</span><i></i><span>COMPASSION</span><i></i><span>WISDOM</span>
-    </div>
-  </section>
-
-  <!-- Main Invitation -->
-  <main class="site" id="site" aria-hidden="true">
-    <!-- Floating Mute/Unmute Music Button (Bottom Right) -->
-    <button class="music-toggle" id="musicToggle" type="button" aria-pressed="false" aria-label="Play background music"
-      title="Toggle background music">
-      <span class="music-toggle__icon" id="musicIcon" aria-hidden="true">♫</span>
-      <span class="music-toggle__pulse" aria-hidden="true"></span>
+    <button class="mic" id="mic" type="button" hidden>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+        <rect x="9" y="3" width="6" height="11" rx="3"></rect>
+        <path d="M5 11a7 7 0 0 0 14 0M12 18v3"></path>
+      </svg>
+      <span id="micT">Tap here, then blow</span>
     </button>
 
-    <!-- Hero Section -->
-    <header class="hero" id="home">
-      <div class="hero__backdrop" aria-hidden="true"></div>
-      <div class="hero__shade" aria-hidden="true"></div>
+    <div class="hero" aria-live="polite">
+      <p class="hero__tog" id="heroFor">Together with their families</p>
+      <h1 class="hero__names">
+        <span class="hero__n hero__n--1" id="brideName">Gautami</span>
+        <span class="hero__amp">&amp;</span>
+        <span class="hero__n hero__n--2" id="groomName">Naitik</span>
+      </h1>
+      <p class="hero__inv" id="heroKicker">invite you to celebrate their wedding</p>
+      <p class="hero__date" id="heroDateNumeric">01 02 2027</p>
+      <p class="hero__place" id="heroPlace">Rama Celebrations, Nagpur</p>
+      <a class="hero__scroll" href="#letter" id="heroScroll" aria-label="Scroll down to invitation">
+        <span>Scroll</span>
+        <span class="hero__scroll-arrow">↓</span>
+      </a>
+    </div>
+  </header>
 
-      <nav class="nav-shell" aria-label="Main navigation">
-        <a class="brand" href="#home">
-          <span class="brand__symbol">☸</span>
-          <span id="brandName">Wedding Invitation</span>
-        </a>
-        <div class="nav-links">
-          <a href="#save-the-date">Save the Date</a>
-          <a href="#events">Events</a>
-          <a href="#memories">Memories</a>
-        </div>
-      </nav>
-
-      <div class="hero__content">
-        <div class="hero__blessing">
-          <div class="hero__dharma" aria-hidden="true">☸</div>
-          <p class="hero__mantra" id="blessingHeader">|| Namo Buddhaya ||</p>
-          <p class="hero__kicker" id="heroKicker">WITH THE BLESSINGS OF LORD BUDDHA</p>
-        </div>
-
-        <p class="hero__invite-glass" id="invitationMessage">
-          Together with our families, we solicit your gracious presence and blessings on the auspicious occasion of the
-          wedding celebration of
-        </p>
-
-        <div class="hero__couple">
-          <div class="couple-block">
-            <h1 class="couple-name" id="brideName">Gautami</h1>
-            <p class="couple-parents" id="brideParentsLabel">D/o Smt. Lata &amp; Shri Manoj Kuttarmare</p>
-          </div>
-
-          <p class="couple-with">with</p>
-
-          <div class="couple-block">
-            <h1 class="couple-name" id="groomName">Naitik</h1>
-            <p class="couple-parents" id="groomParentsLabel">S/o Smt. Radhika &amp; Shri Surendra Ramteke</p>
-          </div>
-        </div>
-
-        <a class="hero__scroll" href="#save-the-date">
-          <span class="hero__scroll-icon">↓</span>
-          <span>SCROLL TO EXPLORE</span>
-        </a>
-      </div>
-    </header>
-
-    <!-- Scratch Card & Countdown Section -->
-    <section class="scratch-section section-pad" id="save-the-date">
-      <div class="floral-corners" aria-hidden="true">
-        <span class="fc-tl">🌿</span>
-        <span class="fc-tr">🌸</span>
-        <span class="fc-bl">🌼</span>
-        <span class="fc-br">🌿</span>
-      </div>
-
-      <div class="container text-center">
-        <p class="section-kicker reveal">UNVEIL THE DATE</p>
-        <h2 class="section-heading reveal">Save the Date</h2>
-        <div class="lotus-divider reveal" aria-hidden="true">
-          <span></span><b>❀</b><span></span>
-        </div>
-
-        <!-- Gold-Foil Scratch Card -->
-        <div class="scratch-wrapper reveal" id="scratchWrapper">
-          <div class="scratch-card" id="scratchCard">
-            <div class="scratch-card__reveal">
-              <p class="scratch-card__label">SAVE THE DATE</p>
-              <p class="scratch-card__date" id="saveTheDateLabel">26th – 28th December 2026</p>
-            </div>
-            <canvas class="scratch-card__canvas" id="scratchCanvas"
-              aria-label="Scratch to reveal the wedding date"></canvas>
-          </div>
-          <button class="scratch-fallback" id="scratchRevealBtn" type="button">
-            Tap here if you prefer to reveal without scratching
-          </button>
-        </div>
-
-        <!-- Countdown (Revealed smoothly after scratching) -->
-        <div class="countdown-reveal" id="countdownSection" aria-hidden="true">
-          <p class="countdown__label">COUNTING DOWN TO FOREVER</p>
-          <div class="countdown__grid" id="countdownGrid">
-            <div class="countdown__box">
-              <div class="countdown__num-wrap"><span id="days">00</span></div>
-              <span class="countdown__unit">Days</span>
-            </div>
-            <div class="countdown__box">
-              <div class="countdown__num-wrap"><span id="hours">00</span></div>
-              <span class="countdown__unit">Hours</span>
-            </div>
-            <div class="countdown__box">
-              <div class="countdown__num-wrap"><span id="minutes">00</span></div>
-              <span class="countdown__unit">Minutes</span>
-            </div>
-            <div class="countdown__box">
-              <div class="countdown__num-wrap"><span id="seconds">00</span></div>
-              <span class="countdown__unit">Seconds</span>
-            </div>
-          </div>
+  <main id="page">
+    <!-- 1 · Rising Letter from Bordeaux Lace Envelope -->
+    <section class="sec s-silk letter" id="letter">
+      <div class="wrap">
+        <div class="env" id="env" aria-label="Wedding invitation letter">
+          <div class="env__back"></div>
+          <article class="note" id="note">
+            <img class="note__pin" src="assets/ruby-hour/media/pearl-pin.webp" alt="" aria-hidden="true" />
+            <span class="note__hole" aria-hidden="true"></span>
+            <h2 id="dear">Dear family and friends</h2>
+            <p class="letter__txt" id="invitationMessage">
+              Together with our families, we solicit your gracious presence and blessings on the auspicious occasion of the wedding celebration of
+            </p>
+            <p class="letter__parents" id="parentsSummary"></p>
+            <p class="letter__sig" id="letterSig">Gautami &amp; Naitik</p>
+          </article>
+          <div class="env__front"></div>
         </div>
       </div>
     </section>
 
-    <!-- Events Schedule Section -->
-    <section class="events-section section-pad" id="events">
-      <div class="floral-corners" aria-hidden="true">
-        <span class="fc-tl">🌿</span>
-        <span class="fc-tr">🌸</span>
-        <span class="fc-bl">🌼</span>
-        <span class="fc-br">🌿</span>
-      </div>
-
-      <div class="container">
-        <div class="section-header text-center reveal">
-          <p class="section-kicker">JOIN THE CELEBRATIONS</p>
-          <h2 class="section-heading">Events Schedule</h2>
-          <div class="lotus-divider" aria-hidden="true">
-            <span></span><b>❀</b><span></span>
-          </div>
+    <!-- 2 · 3D Flipping Desk Calendar -->
+    <section class="sec s-velvet dsec" id="date">
+      <div class="dstage" id="dstage">
+        <h2 class="t rv">Save the date</h2>
+        <p class="sub rv">Turn the pages to our day</p>
+        <div class="desk" id="desk" role="img" aria-label="Desk calendar flipping to the wedding date">
+          <div class="desk__board"></div>
+          <div id="pages"></div>
+          <div class="desk__head" id="deskMono" aria-hidden="true">G &amp; N</div>
+          <img class="desk__pearls" src="assets/ruby-hour/media/pearls-strand.webp" alt="" aria-hidden="true" />
         </div>
-
-        <div class="events-list" id="eventsList"></div>
+        <div class="dinfo">
+          <p class="dinfo__d"><b id="calDateTitle">Monday, 1st February 2027</b><span id="calTimeSub">Ceremony at 5:00 PM</span></p>
+          <button class="btn btn--gold" id="calAdd" type="button">Add to my calendar</button>
+        </div>
       </div>
     </section>
 
-    <!-- 3D Coverflow Photo Carousel Section -->
-    <section class="carousel-section section-pad" id="memories">
-      <div class="floral-corners" aria-hidden="true">
-        <span class="fc-tl">🌿</span>
-        <span class="fc-tr">🌸</span>
-        <span class="fc-bl">🌼</span>
-        <span class="fc-br">🌿</span>
-      </div>
+    <!-- 3 · Where / Venue & Event Details (Centered) -->
+    <section class="sec s-night" id="venue">
+      <div class="wrap">
+        <h2 class="t rv">Where &amp; When</h2>
+        <p class="sub rv" id="eventDesc">Seek the blessings of Lord Buddha, family, and friends as we begin our journey together.</p>
 
-      <div class="container text-center">
-        <p class="section-kicker reveal">MORE MEMORIES</p>
-        <h2 class="section-heading reveal">Cherished Moments</h2>
-        <div class="lotus-divider reveal" aria-hidden="true">
-          <span></span><b>❀</b><span></span>
+        <figure class="arch rv">
+          <div class="arch__in">
+            <img id="venueImage" src="assets/buddha-hero.jpg" alt="Wedding venue" loading="lazy" />
+          </div>
+        </figure>
+
+        <p class="v-name rv" id="venueDateLine">Monday, 1st February 2027 · 5:00 PM</p>
+        <p class="v-addr rv" id="venueAddress">Rama celebrations, Kh No.78 Hudkeshwar Road, Outer Ring Rd, Nagpur - 441204</p>
+        <p class="v-dress rv" id="venueDress">Traditional Attire</p>
+
+        <div class="v-acts rv">
+          <a class="btn btn--gold" id="route" href="#" target="_blank" rel="noopener">Get directions</a>
         </div>
+      </div>
+    </section>
 
-        <div class="coverflow-stage reveal" id="coverflowStage" aria-roledescription="carousel"
-          aria-label="Wedding memories">
+    <!-- 4 · Cherished Moments 3D Coverflow Carousel -->
+    <section class="sec s-silk" id="memories">
+      <div class="wrap wrap--wide">
+        <h2 class="t rv">Cherished moments</h2>
+        <p class="sub rv">A glimpse of our journey together</p>
+
+        <div class="coverflow-stage rv" id="coverflowStage" aria-roledescription="carousel" aria-label="Wedding memories">
           <div class="coverflow-track" id="coverflowTrack"></div>
         </div>
 
-        <div class="coverflow-controls reveal">
+        <div class="coverflow-controls rv">
           <button class="coverflow-btn" id="prevSlide" type="button" aria-label="Previous photo">‹</button>
           <div class="coverflow-dots" id="coverflowDots" role="tablist" aria-label="Slide indicators"></div>
           <button class="coverflow-btn" id="nextSlide" type="button" aria-label="Next photo">›</button>
@@ -228,70 +153,56 @@
       </div>
     </section>
 
-    <!-- Quote / Blessing Section -->
-    <section class="quote-section section-pad" id="blessing">
-      <div class="container">
-        <div class="quote-panel reveal">
-          <div class="quote-panel__symbol" aria-hidden="true">☸</div>
-          <p class="section-kicker">A THOUGHT TO CARRY WITH US</p>
-          <blockquote id="quoteText">
-            “Thousands of candles can be lit from a single candle, and the life of the candle will not be shortened.
-            Happiness never decreases by being shared.”
-          </blockquote>
-          <p class="quote-panel__attribution" id="quoteAttribution">— A teaching traditionally attributed to Lord Buddha
-          </p>
-        </div>
-      </div>
-    </section>
+    <!-- 5 · The Families & Lord Buddha's Blessing (Pearl & Lace Section) -->
+    <section class="sec s-pearl" id="families">
+      <span class="lace lace--top" aria-hidden="true"></span>
+      <div class="wrap">
+        <h2 class="t rv" style="color:var(--ruby)">With love</h2>
+        <p class="sub rv">Our families &amp; blessings</p>
 
-    <!-- The Families Section -->
-    <section class="families-section section-pad" id="families">
-      <div class="floral-corners" aria-hidden="true">
-        <span class="fc-tl">🌿</span>
-        <span class="fc-tr">🌸</span>
-        <span class="fc-bl">🌼</span>
-        <span class="fc-br">🌿</span>
-      </div>
-
-      <div class="container text-center">
-        <p class="section-kicker reveal">WITH LOVE</p>
-        <h2 class="section-heading reveal">The Families</h2>
-        <div class="lotus-divider reveal" aria-hidden="true">
-          <span></span><b>❀</b><span></span>
-        </div>
-
-        <div class="families-grid">
-          <div class="family-card reveal">
-            <p class="family-card__label">BRIDE'S FAMILY</p>
-            <div class="lotus-divider lotus-divider--sm" aria-hidden="true"><span></span><b>❀</b><span></span></div>
+        <div class="wish">
+          <article class="wcard rv">
+            <h3>Bride's Family</h3>
             <div id="brideParentsList"></div>
-          </div>
-          <div class="family-card reveal">
-            <p class="family-card__label">GROOM'S FAMILY</p>
-            <div class="lotus-divider lotus-divider--sm" aria-hidden="true"><span></span><b>❀</b><span></span></div>
+          </article>
+          <article class="wcard rv">
+            <h3>Groom's Family</h3>
             <div id="groomParentsList"></div>
-          </div>
+          </article>
+          <article class="wcard rv">
+            <h3>Blessings</h3>
+            <p class="wcard__quote" id="quoteText">“Thousands of candles can be lit from a single candle, and the life of the candle will not be shortened. Happiness never decreases by being shared.”</p>
+            <p class="wcard__attr" id="quoteAttribution">— A teaching traditionally attributed to Lord Buddha</p>
+          </article>
+        </div>
+      </div>
+      <span class="lace lace--bot" aria-hidden="true"></span>
+    </section>
+
+    <!-- 6 · Closing Velvet Stage & Device-Perfect Countdown -->
+    <section class="sec closing" id="closing">
+      <div class="wrap">
+        <h2 class="t rv">Until we meet</h2>
+
+        <div class="cd rv" role="timer" aria-label="Time until the wedding">
+          <div class="cd__box"><b id="cdDays">00</b><span>days</span></div>
+          <div class="cd__box"><b id="cdHours">00</b><span>hours</span></div>
+          <div class="cd__box"><b id="cdMinutes">00</b><span>minutes</span></div>
+          <div class="cd__box"><b id="cdSeconds">00</b><span>seconds</span></div>
+        </div>
+
+        <div class="love rv">
+          <p>With love,</p>
+          <p class="s"><span id="closingBride">Gautami</span><em>&amp;</em><span id="closingGroom">Naitik</span></p>
+          <p class="love__hash" id="footerHashtag">#GautamiWedsNaitik</p>
+          <p class="love__msg" id="footerMessage">May the teachings of compassion, wisdom and kindness bring happiness to all.</p>
+          <button class="btn btn--gold share-btn" id="shareButton" type="button">↗ Share invitation</button>
         </div>
       </div>
     </section>
-
-    <!-- Footer -->
-    <footer class="footer" id="footer">
-      <p class="footer__kicker">WITH LOVE &amp; BLESSINGS</p>
-      <h3 class="footer__names" id="footerNames">Gautami &amp; Naitik</h3>
-      <div class="footer__rule" aria-hidden="true">
-        <span></span><b>💐</b><span></span>
-      </div>
-      <p class="footer__date" id="footerDate">28th December 2026</p>
-      <p class="footer__hashtag" id="footerHashtag">#GautamiWedsNaitik</p>
-      <p class="footer__message" id="footerMessage">May the teachings of compassion, wisdom and kindness bring happiness
-        to all.</p>
-      <a class="back-to-top" href="#home">Back to top ↑</a>
-    </footer>
   </main>
 
   <audio id="backgroundAudio" preload="auto" loop></audio>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 </body>
-
 </html>

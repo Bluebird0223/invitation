@@ -104,7 +104,7 @@ window.INVITATION_CONFIG = {
   // Local media (replace these files in /assets or update paths)
   heroImage: "assets/buddha-hero.jpg",
   envelopeImage: "assets/envelope.png",
-  musicFile: "assets/audio/Sar-Sukhachi-Shravani-convert.mp3",
+  musicFile: "assets/audio/Main Agar Kahoon(KoshalWorld.Com) (1).mp3",
   galleryImages: [
     { src: "assets/gallery/photo1.jpeg", alt: "Cherished moment 1", caption: "Together, our journey begins" },
     { src: "assets/gallery/photo2.jpeg", alt: "Cherished moment 2", caption: "Hand in hand, heart to heart" },

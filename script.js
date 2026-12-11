@@ -2,650 +2,859 @@
   'use strict';
 
   const config = window.INVITATION_CONFIG || {};
+  const H = document.documentElement;
   const $ = (selector, parent = document) => parent.querySelector(selector);
   const $$ = (selector, parent = document) => [...parent.querySelectorAll(selector)];
   const setText = (id, value) => {
     const el = document.getElementById(id);
     if (el && value !== undefined && value !== null) el.textContent = value;
   };
+  const clamp = v => Math.max(0, Math.min(1, v));
+  const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  const intro = $('#intro');
-  const site = $('#site');
-  const openButton = $('#openInvitation');
-  const audio = $('#backgroundAudio');
-  const musicToggle = $('#musicToggle');
-  const musicIcon = $('#musicIcon');
+  function buzz(ms) {
+    try {
+      if (navigator.vibrate) navigator.vibrate(ms);
+    } catch {}
+  }
+
+  /* 0 · Toast */
   const toast = $('#toast');
-
   let toastTimer;
-  let countdownTimer;
-  let isPlaying = false;
-  let scratchRevealed = false;
-  let activeSlide = 0;
-
   function showToast(message) {
+    if (!toast) return;
     toast.textContent = message;
     toast.classList.add('is-visible');
     window.clearTimeout(toastTimer);
-    toastTimer = window.setTimeout(() => toast.classList.remove('is-visible'), 3200);
+    toastTimer = window.setTimeout(() => toast.classList.remove('is-visible'), 3000);
   }
 
-  function getInviteMode() {
-    const params = new URLSearchParams(window.location.search);
-    const invite = (params.get('invite') || 'all').toLowerCase();
-    return ['wed', 'sangeet', 'all'].includes(invite) ? invite : 'all';
+  /* 1 · Apply User Data from config.js */
+  const bride = config.brideName || 'Gautami';
+  const groom = config.groomName || 'Naitik';
+  const coupleNames = `${bride} & ${groom}`;
+  const monogram = `${bride.charAt(0).toUpperCase()} & ${groom.charAt(0).toUpperCase()}`;
+
+  const allEvents = Array.isArray(config.events) ? config.events : [];
+  const mainEvent = allEvents[allEvents.length - 1] || {};
+  const targetISO = config.eventDateISO || '2027-02-01T17:00:00+05:30';
+  const targetDate = new Date(targetISO);
+  const validDate = Number.isFinite(targetDate.getTime()) ? targetDate : new Date('2027-02-01T17:00:00+05:30');
+
+  function formatNumericDate(d) {
+    const dd = String(d.getDate()).padStart(2, '0');
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const yyyy = d.getFullYear();
+    return `${dd} ${mm} ${yyyy}`;
   }
 
-  function getFilteredEvents() {
-    const mode = getInviteMode();
-    const allEvents = Array.isArray(config.events) ? config.events : [];
-    const filtered = allEvents.filter(ev => !Array.isArray(ev.group) || ev.group.includes(mode));
-    return filtered.length ? filtered : allEvents;
-  }
-
-  /* 1. Apply Configuration */
   function applyConfig() {
-    const coupleNames = `${config.brideName || 'Bride'} & ${config.groomName || 'Groom'}`;
-    document.title = `${coupleNames} — Wedding Invitation`;
+    document.title = `${coupleNames} · ${config.weddingDateDisplay || 'Wedding Invitation'}`;
 
-    const textMap = {
-      brandName: 'brandName',
-      introTitle: 'introTitle',
-      introSubtitle: 'introSubtitle',
-      blessingHeader: 'blessingHeader',
-      heroKicker: 'heroKicker',
-      brideName: 'brideName',
-      brideParentsLabel: 'brideParentsLabel',
-      groomName: 'groomName',
-      groomParentsLabel: 'groomParentsLabel',
-      invitationMessage: 'invitationMessage',
-      saveTheDateLabel: 'saveTheDateLabel',
-      quoteText: 'quoteText',
-      quoteAttribution: 'quoteAttribution',
-      footerMessage: 'footerMessage',
-      footerDate: 'weddingDateDisplay',
-      footerHashtag: 'hashtag'
-    };
-    Object.entries(textMap).forEach(([id, key]) => setText(id, config[key]));
-    setText('introCouple', coupleNames);
-    setText('footerNames', coupleNames);
+    setText('blessingHeader', config.blessingHeader || '|| Namo Buddhaya ||');
+    setText('introMono', monogram);
+    setText('deskMono', monogram);
+    setText('brideName', bride);
+    setText('groomName', groom);
+    setText('closingBride', bride);
+    setText('closingGroom', groom);
+    setText('letterSig', coupleNames);
 
-    if (config.rsvpDeadline) {
-      setText('rsvpSubtitle', `Please confirm your presence by ${config.rsvpDeadline}`);
+    setText('heroKicker', config.heroKicker || 'invite you to celebrate their wedding');
+    setText('heroDateNumeric', formatNumericDate(validDate));
+
+    const venueText = mainEvent.venue || config.venueName || '';
+    const shortPlace = venueText.split(',').slice(0, 2).join(',').trim() || venueText;
+    setText('heroPlace', shortPlace);
+
+    setText('invitationMessage', config.invitationMessage);
+    const parentsSummary = [config.brideParentsLabel, config.groomParentsLabel].filter(Boolean).join(' · ');
+    setText('parentsSummary', parentsSummary);
+
+    setText('calDateTitle', mainEvent.dateLabel || config.weddingDateDisplay || '');
+    setText('calTimeSub', mainEvent.time ? `Ceremony at ${mainEvent.time}` : '');
+    setText('eventDesc', mainEvent.description || '');
+    setText(
+      'venueDateLine',
+      [mainEvent.dateLabel || config.weddingDateDisplay, mainEvent.time].filter(Boolean).join(' · ')
+    );
+    setText('venueAddress', venueText);
+    setText('venueDress', mainEvent.dressCode || '');
+
+    const venueImg = $('#venueImage');
+    if (venueImg && mainEvent.image) {
+      venueImg.src = mainEvent.image;
     }
-    if (config.heroImage) {
-      $('.hero').style.setProperty('--hero-image', `url("${config.heroImage}")`);
-    }
-    if (config.musicFile) {
-      audio.src = config.musicFile;
-    }
 
-    renderEvents();
-    renderFamilies();
-    renderCarousel();
-    startCountdown();
-  }
-
-  /* 2. Falling Rose / Lotus Petals & Snow */
-  function createPetals(count = 36) {
-    const container = $('#petalsLayer');
-    if (!container) return;
-
-    const gradients = [
-      'linear-gradient(135deg, #d90429, #8d0801)',
-      'linear-gradient(135deg, #ef233c, #b7094c)',
-      'linear-gradient(135deg, #ff4d6d, #c9184a)',
-      'linear-gradient(135deg, #ff758f, #d81b60)',
-      'linear-gradient(135deg, #ff9ebb, #e91e63)'
-    ];
-    const shapes = ['150% 0 150% 50%', '50% 150% 50% 150%', '120% 20% 120% 40%'];
-
-    container.innerHTML = '';
-    for (let i = 0; i < count; i += 1) {
-      const petal = document.createElement('span');
-      petal.className = 'petal';
-      const width = 10 + Math.random() * 10;
-      const height = width * (1.2 + Math.random() * 0.4);
-      const opacity = (0.72 + Math.random() * 0.25).toFixed(2);
-      petal.style.left = `${Math.random() * 100}%`;
-      petal.style.width = `${width}px`;
-      petal.style.height = `${height}px`;
-      petal.style.setProperty('--petal-opacity', opacity);
-      petal.style.background = gradients[i % gradients.length];
-      petal.style.borderRadius = shapes[i % shapes.length];
-      petal.style.animationDuration = `${10 + Math.random() * 12}s`;
-      petal.style.animationDelay = `${Math.random() * -18}s`;
-      petal.style.setProperty('--drift', `${Math.round(Math.random() * 150 - 75)}px`);
-      container.append(petal);
-    }
-  }
-
-  function createSnow(count = 50) {
-    const container = $('#snowLayer');
-    if (!container) return;
-
-    container.innerHTML = '';
-    for (let i = 0; i < count; i += 1) {
-      const flake = document.createElement('span');
-      const isCrystal = i % 3 === 0;
-      flake.className = isCrystal ? 'snowflake snowflake--crystal' : 'snowflake';
-      const opacity = (0.65 + Math.random() * 0.3).toFixed(2);
-      flake.style.left = `${Math.random() * 100}%`;
-      flake.style.setProperty('--snow-opacity', opacity);
-      flake.style.animationDuration = `${8 + Math.random() * 10}s`;
-      flake.style.animationDelay = `${Math.random() * -16}s`;
-      flake.style.setProperty('--snow-drift', `${Math.round(Math.random() * 90 - 45)}px`);
-
-      if (isCrystal) {
-        flake.textContent = i % 6 === 0 ? '❄' : '❅';
-        flake.style.fontSize = `${11 + Math.random() * 7}px`;
-      } else {
-        const size = 5 + Math.random() * 7;
-        flake.style.width = `${size}px`;
-        flake.style.height = `${size}px`;
+    const route = $('#route');
+    if (route) {
+      if (mainEvent.directionsUrl) {
+        route.href = mainEvent.directionsUrl;
+      } else if (venueText) {
+        route.href = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(venueText)}`;
       }
-      container.append(flake);
     }
+
+    setText('quoteText', config.quoteText);
+    setText('quoteAttribution', config.quoteAttribution);
+    setText('footerHashtag', config.hashtag);
+    setText('footerMessage', config.footerMessage);
+
+    const renderList = (id, list) => {
+      const el = document.getElementById(id);
+      if (!el || !Array.isArray(list)) return;
+      el.innerHTML = '';
+      list.forEach(name => {
+        const p = document.createElement('p');
+        p.className = 'family-member';
+        p.textContent = name;
+        el.append(p);
+      });
+    };
+    renderList('brideParentsList', config.brideParents);
+    renderList('groomParentsList', config.groomParents);
   }
 
-  /* 3. Opening Envelope & Music */
-  function openInvitation() {
-    if (intro.classList.contains('is-opening')) return;
-    intro.classList.add('is-opening');
-    openButton.disabled = true;
+  /* 2 · Background Audio (Looping MP3 on Open) */
+  const audio = $('#backgroundAudio');
+  const musicToggle = $('#musicToggle');
+  const musicIcon = $('#musicIcon');
+  let isPlaying = false;
 
-    // Attempt to start music in loop on user gesture
-    if (audio.src) {
-      audio.loop = true;
-      audio.volume = 0.45;
-      audio.play().then(() => {
-        isPlaying = true;
-        updateMusicUI();
-      }).catch(() => {
-        isPlaying = false;
-        updateMusicUI();
-      });
-    }
-
-    window.setTimeout(() => {
-      intro.hidden = true;
-      site.classList.add('is-visible');
-      site.setAttribute('aria-hidden', 'false');
-      window.scrollTo({ top: 0, behavior: 'instant' });
-      initScratchCard();
-      observeReveals();
-    }, 900);
+  if (audio && config.musicFile) {
+    audio.src = config.musicFile;
+    audio.loop = true;
   }
 
   function updateMusicUI() {
+    if (!musicToggle) return;
     musicToggle.classList.toggle('is-playing', isPlaying);
     musicToggle.setAttribute('aria-pressed', String(isPlaying));
     musicToggle.setAttribute('aria-label', isPlaying ? 'Mute background music' : 'Play background music');
-    musicIcon.textContent = isPlaying ? '♫' : '♪';
+    if (musicIcon) musicIcon.textContent = isPlaying ? '♫' : '♪';
   }
 
-  async function toggleMusic() {
-    if (!audio.src) {
-      showToast('Add your MP3 file in assets/audio and set musicFile in config.js.');
-      return;
-    }
-    if (isPlaying) {
-      audio.pause();
+  function startMusic() {
+    if (!audio || !audio.src || isPlaying) return;
+    audio.loop = true;
+    audio.volume = 0.45;
+    if (musicToggle) musicToggle.hidden = false;
+    audio.play().then(() => {
+      isPlaying = true;
+      updateMusicUI();
+      document.removeEventListener('click', onFirstInteraction, true);
+      document.removeEventListener('touchend', onFirstInteraction, true);
+    }).catch(() => {
       isPlaying = false;
-    } else {
-      try {
-        audio.volume = 0.45;
-        await audio.play();
-        isPlaying = true;
-      } catch {
-        showToast('Music file not found. Add an MP3 in assets/audio.');
-        isPlaying = false;
-      }
-    }
-    updateMusicUI();
-  }
-
-  /* 4. Confetti Burst (Zero-dependency Canvas) */
-  function launchConfetti() {
-    const canvas = $('#confettiCanvas');
-    if (!canvas) return;
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-
-    canvas.width = window.innerWidth;
-    canvas.height = window.innerHeight;
-
-    const colors = ['#d4a574', '#f5d199', '#c75a6b', '#7a8a6a', '#ffffff', '#e0578a'];
-    const particles = Array.from({ length: 140 }, (_, i) => {
-      const originX = i % 3 === 0 ? 0.2 : i % 3 === 1 ? 0.5 : 0.8;
-      const angle = -Math.PI / 2 + (Math.random() - 0.5) * 1.4;
-      const speed = 6 + Math.random() * 10;
-      return {
-        x: canvas.width * originX,
-        y: canvas.height * 0.42,
-        vx: Math.cos(angle) * speed,
-        vy: Math.sin(angle) * speed - 2,
-        size: 5 + Math.random() * 6,
-        color: colors[i % colors.length],
-        rotation: Math.random() * Math.PI * 2,
-        vRot: (Math.random() - 0.5) * 0.25,
-        life: 1
-      };
+      updateMusicUI();
     });
-
-    function tick() {
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      let alive = false;
-      for (const p of particles) {
-        if (p.life <= 0) continue;
-        alive = true;
-        p.x += p.vx;
-        p.y += p.vy;
-        p.vy += 0.24; // gravity
-        p.vx *= 0.99;
-        p.rotation += p.vRot;
-        p.life -= 0.011;
-
-        ctx.save();
-        ctx.globalAlpha = Math.max(0, p.life);
-        ctx.translate(p.x, p.y);
-        ctx.rotate(p.rotation);
-        ctx.fillStyle = p.color;
-        ctx.fillRect(-p.size / 2, -p.size / 4, p.size, p.size * 0.6);
-        ctx.restore();
-      }
-      if (alive) {
-        window.requestAnimationFrame(tick);
-      } else {
-        ctx.clearRect(0, 0, canvas.width, canvas.height);
-      }
-    }
-    window.requestAnimationFrame(tick);
   }
 
-  /* 5. Gold-Foil Scratch Card & Popper Flower Cannons */
-  function launchPoppingFlowers() {
-    let layer = $('#flowerBurstLayer');
-    if (!layer) {
-      layer = document.createElement('div');
-      layer.id = 'flowerBurstLayer';
-      layer.className = 'flower-burst-layer';
-      layer.setAttribute('aria-hidden', 'true');
-      document.body.append(layer);
-    }
-
-    const countdownEl = $('#countdownGrid') || $('#countdownSection') || $('#scratchCard');
-    const rect = countdownEl ? countdownEl.getBoundingClientRect() : null;
-    const centerX = rect && rect.width ? rect.left + rect.width / 2 : window.innerWidth / 2;
-    const centerY = rect && rect.height ? rect.top + rect.height / 2 : window.innerHeight * 0.55;
-
-    const petalGradients = [
-      'linear-gradient(135deg, #d90429, #8d0801)',
-      'linear-gradient(135deg, #ef233c, #b7094c)',
-      'linear-gradient(135deg, #ff4d6d, #c9184a)',
-      'linear-gradient(135deg, #ff758f, #d81b60)',
-      'linear-gradient(135deg, #ffb3c1, #ff758f)'
-    ];
-    const shineGradients = [
-      'linear-gradient(135deg, #fff6cc, #e5b34b, #fff0a6)',
-      'linear-gradient(135deg, #ffffff, #ffd6e0, #ff8fa3)',
-      'linear-gradient(135deg, #fcf6ba, #d4a554, #fff8dc)'
-    ];
-    const shapes = ['150% 0 150% 50%', '50% 150% 50% 150%', '120% 20% 120% 40%'];
-    const particles = [];
-    const startTime = performance.now();
-
-    const spawnRing = (x, y) => {
-      const ring = document.createElement('span');
-      ring.className = 'popper-ring';
-      ring.style.left = `${x}px`;
-      ring.style.top = `${y}px`;
-      layer.append(ring);
-      ring.addEventListener('animationend', () => ring.remove(), { once: true });
-    };
-
-    const fireCannon = (originX, originY, baseAngle, spread, count, speedMin, speedMax) => {
-      spawnRing(originX, originY);
-      for (let i = 0; i < count; i += 1) {
-        const el = document.createElement('span');
-        const isShine = i % 3 === 0;
-        el.className = isShine ? 'pop-petal pop-petal--shine' : 'pop-petal';
-
-        const width = 6 + Math.random() * 7;
-        const height = width * (1.2 + Math.random() * 0.45);
-        el.style.left = '0px';
-        el.style.top = '0px';
-        el.style.width = `${width}px`;
-        el.style.height = `${height}px`;
-        el.style.borderRadius = shapes[i % shapes.length];
-        el.style.background = isShine
-          ? shineGradients[i % shineGradients.length]
-          : petalGradients[i % petalGradients.length];
-        layer.append(el);
-
-        const angle = baseAngle + (Math.random() - 0.5) * spread;
-        const speed = speedMin + Math.random() * (speedMax - speedMin);
-        particles.push({
-          el,
-          x: originX,
-          y: originY,
-          vx: Math.cos(angle) * speed,
-          vy: Math.sin(angle) * speed,
-          gravity: 0.22 + Math.random() * 0.1,
-          drag: 0.984,
-          rot: Math.random() * 360,
-          vRot: (Math.random() - 0.5) * 16,
-          scale: 0.25,
-          targetScale: 0.9 + Math.random() * 0.5,
-          life: 1,
-          decay: 0.0058 + Math.random() * 0.0035
-        });
-      }
-    };
-
-    // Continuous gap-free popping for 3.2 seconds
-    const popDurationMs = 3200;
-    let lastEmit = -100;
-    let lastRing = -500;
-    let step = 0;
-
-    // Initial opening burst
-    fireCannon(window.innerWidth * 0.08, window.innerHeight * 0.86, -Math.PI / 3, 0.75, 22, 12, 20);
-    fireCannon(window.innerWidth * 0.92, window.innerHeight * 0.86, -2 * Math.PI / 3, 0.75, 22, 12, 20);
-    fireCannon(centerX, centerY, -Math.PI / 2, 2.0, 20, 8, 16);
-
-    const animate = (now) => {
-      const elapsed = now - startTime;
-
-      // Continuously emit small & shining petals every 75ms with zero gap
-      if (elapsed < popDurationMs && elapsed - lastEmit >= 75) {
-        lastEmit = elapsed;
-        step += 1;
-        const mode = step % 3;
-        const emitWithRing = elapsed - lastRing >= 420;
-        if (emitWithRing) lastRing = elapsed;
-
-        const spawnContinuous = (ox, oy, baseAngle, spread, count, sMin, sMax) => {
-          if (emitWithRing) spawnRing(ox, oy);
-          for (let i = 0; i < count; i += 1) {
-            const el = document.createElement('span');
-            const isShine = (i + step) % 3 === 0;
-            el.className = isShine ? 'pop-petal pop-petal--shine' : 'pop-petal';
-            const width = 6 + Math.random() * 7;
-            const height = width * (1.2 + Math.random() * 0.45);
-            el.style.left = '0px';
-            el.style.top = '0px';
-            el.style.width = `${width}px`;
-            el.style.height = `${height}px`;
-            el.style.borderRadius = shapes[(i + step) % shapes.length];
-            el.style.background = isShine
-              ? shineGradients[(i + step) % shineGradients.length]
-              : petalGradients[(i + step) % petalGradients.length];
-            layer.append(el);
-
-            const angle = baseAngle + (Math.random() - 0.5) * spread;
-            const speed = sMin + Math.random() * (sMax - sMin);
-            particles.push({
-              el,
-              x: ox,
-              y: oy,
-              vx: Math.cos(angle) * speed,
-              vy: Math.sin(angle) * speed,
-              gravity: 0.22 + Math.random() * 0.1,
-              drag: 0.984,
-              rot: Math.random() * 360,
-              vRot: (Math.random() - 0.5) * 16,
-              scale: 0.25,
-              targetScale: 0.9 + Math.random() * 0.5,
-              life: 1,
-              decay: 0.006 + Math.random() * 0.0035
-            });
-          }
-        };
-
-        if (mode === 0) {
-          spawnContinuous(window.innerWidth * 0.08, window.innerHeight * 0.85, -Math.PI / 3, 0.8, 9, 12, 19);
-        } else if (mode === 1) {
-          spawnContinuous(window.innerWidth * 0.92, window.innerHeight * 0.85, -2 * Math.PI / 3, 0.8, 9, 12, 19);
-        } else {
-          spawnContinuous(centerX + (Math.random() - 0.5) * 140, centerY, -Math.PI / 2, 2.2, 10, 8, 16);
-        }
-      }
-
-      let alive = 0;
-      for (const p of particles) {
-        if (p.life <= 0) {
-          if (p.el.parentNode) p.el.remove();
-          continue;
-        }
-        alive += 1;
-        p.vx *= p.drag;
-        p.vy = p.vy * p.drag + p.gravity;
-        p.x += p.vx;
-        p.y += p.vy;
-        p.rot += p.vRot;
-        p.scale += (p.targetScale - p.scale) * 0.22;
-        p.life -= p.decay;
-
-        p.el.style.opacity = String(Math.max(0, Math.min(1, p.life * 1.45)));
-        p.el.style.transform = `translate3d(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px, 0) scale(${p.scale.toFixed(2)}) rotate(${p.rot.toFixed(1)}deg)`;
-      }
-      if (alive > 0 || elapsed < popDurationMs) {
-        window.requestAnimationFrame(animate);
-      }
-    };
-    window.requestAnimationFrame(animate);
+  function onFirstInteraction(e) {
+    if (e.target && e.target.closest && e.target.closest('#musicToggle')) return;
+    startMusic();
   }
 
-  function revealScratchCard() {
-    if (scratchRevealed) return;
-    scratchRevealed = true;
-    const card = $('#scratchCard');
-    const countdown = $('#countdownSection');
-    const fallback = $('#scratchRevealBtn');
+  document.addEventListener('click', onFirstInteraction, true);
+  document.addEventListener('touchend', onFirstInteraction, true);
 
-    card.classList.add('is-revealed');
-    if (fallback) fallback.classList.add('is-hidden');
-    if (countdown) {
-      countdown.classList.add('is-revealed');
-      countdown.setAttribute('aria-hidden', 'false');
-    }
-    launchConfetti();
-    window.setTimeout(launchPoppingFlowers, 180);
-  }
-
-  function initScratchCard() {
-    const card = $('#scratchCard');
-    const canvas = $('#scratchCanvas');
-    if (!card || !canvas || scratchRevealed) return;
-
-    const dpr = window.devicePixelRatio || 1;
-    let isDrawing = false;
-
-    const drawFoil = () => {
-      if (scratchRevealed) return;
-      const rect = card.getBoundingClientRect();
-      if (!rect.width || !rect.height) return;
-
-      canvas.width = rect.width * dpr;
-      canvas.height = rect.height * dpr;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return;
-
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      const grad = ctx.createLinearGradient(0, 0, rect.width, rect.height);
-      grad.addColorStop(0, '#bf953f');
-      grad.addColorStop(0.25, '#fcf6ba');
-      grad.addColorStop(0.5, '#b38728');
-      grad.addColorStop(0.75, '#fbf5b7');
-      grad.addColorStop(1, '#aa771c');
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, rect.width, rect.height);
-
-      ctx.fillStyle = '#4a2f0f';
-      ctx.font = '600 14px "Cinzel", serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('✦  SCRATCH TO REVEAL  ✦', rect.width / 2, rect.height / 2);
-    };
-
-    const scratchAt = (clientX, clientY) => {
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return;
-      const rect = canvas.getBoundingClientRect();
-      const x = clientX - rect.left;
-      const y = clientY - rect.top;
-
-      ctx.save();
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.globalCompositeOperation = 'destination-out';
-      ctx.beginPath();
-      ctx.arc(x, y, 28, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    };
-
-    const checkScratchProgress = () => {
-      if (scratchRevealed) return;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return;
-      const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
-      let cleared = 0;
-      const step = 160;
-      for (let i = 3; i < pixels.length; i += step) {
-        if (pixels[i] < 60) cleared += 1;
-      }
-      const ratio = cleared / (pixels.length / step);
-      if (ratio > 0.45) {
-        revealScratchCard();
-      }
-    };
-
-    drawFoil();
-    window.addEventListener('resize', drawFoil);
-
-    canvas.addEventListener('pointerdown', e => {
-      canvas.setPointerCapture(e.pointerId);
-      isDrawing = true;
-      scratchAt(e.clientX, e.clientY);
-    });
-    canvas.addEventListener('pointermove', e => {
-      if (!isDrawing) return;
-      e.preventDefault();
-      scratchAt(e.clientX, e.clientY);
-    });
-    const endDraw = () => {
-      if (!isDrawing) return;
-      isDrawing = false;
-      checkScratchProgress();
-    };
-    canvas.addEventListener('pointerup', endDraw);
-    canvas.addEventListener('pointerleave', endDraw);
-  }
-
-  /* 6. Countdown Timer */
-  function startCountdown() {
-    const target = config.eventDateISO ? new Date(config.eventDateISO).getTime() : NaN;
-    if (!Number.isFinite(target)) return;
-
-    const update = () => {
-      const diff = Math.max(0, target - Date.now());
-      if (diff <= 0) {
-        $('.countdown__label').textContent = 'THE CELEBRATION DAY IS HERE';
-        ['days', 'hours', 'minutes', 'seconds'].forEach(id => setText(id, '00'));
-        window.clearInterval(countdownTimer);
+  if (musicToggle) {
+    musicToggle.addEventListener('click', async () => {
+      if (!audio || !audio.src) {
+        showToast('Add an MP3 file in assets/audio to play music.');
         return;
       }
-      setText('days', String(Math.floor(diff / 86400000)).padStart(2, '0'));
-      setText('hours', String(Math.floor((diff % 86400000) / 3600000)).padStart(2, '0'));
-      setText('minutes', String(Math.floor((diff % 3600000) / 60000)).padStart(2, '0'));
-      setText('seconds', String(Math.floor((diff % 60000) / 1000)).padStart(2, '0'));
-    };
-
-    update();
-    countdownTimer = window.setInterval(update, 1000);
-  }
-
-  /* 7. Events Schedule */
-  function renderEvents() {
-    const container = $('#eventsList');
-    if (!container) return;
-    const events = getFilteredEvents();
-    container.innerHTML = '';
-    container.classList.toggle('events-list--single', events.length === 1);
-
-    events.forEach(ev => {
-      const article = document.createElement('article');
-      article.className = 'event-card reveal';
-
-      const banner = document.createElement('div');
-      banner.className = 'event-card__banner';
-      if (ev.image) {
-        const img = document.createElement('img');
-        img.src = ev.image;
-        img.alt = ev.title || 'Wedding event';
-        img.loading = 'lazy';
-        banner.append(img);
+      if (isPlaying) {
+        audio.pause();
+        isPlaying = false;
+      } else {
+        try {
+          audio.loop = true;
+          audio.volume = 0.45;
+          await audio.play();
+          isPlaying = true;
+        } catch {
+          showToast('Unable to play audio.');
+          isPlaying = false;
+        }
       }
-      if (ev.title || ev.subtitle) {
-        const overlay = document.createElement('div');
-        overlay.className = 'event-card__banner-overlay';
-        overlay.innerHTML = `
-          ${ev.subtitle ? `<p class="event-card__subtitle">${ev.subtitle}</p>` : ''}
-          ${ev.title ? `<h3 class="event-card__title">${ev.title}</h3>` : ''}
-        `;
-        banner.append(overlay);
-      }
-
-      const body = document.createElement('div');
-      body.className = 'event-card__body';
-
-      const desc = document.createElement('p');
-      desc.className = 'event-card__desc';
-      desc.textContent = ev.description || '';
-
-      const meta = document.createElement('div');
-      meta.className = 'event-card__meta';
-      meta.innerHTML = `
-        <div><strong>Date</strong>${ev.dateLabel || ''}</div>
-        <div><strong>Time</strong>${ev.time || ''}</div>
-        <div><strong>Venue</strong>${ev.venue || ''}</div>
-      `;
-
-      const footer = document.createElement('div');
-      footer.className = 'event-card__footer';
-      if (ev.dressCode) {
-        const pill = document.createElement('span');
-        pill.className = 'event-theme-pill';
-        pill.style.background = ev.themeColor || '#8f1d42';
-        pill.textContent = ev.dressCode;
-        footer.append(pill);
-      }
-      if (ev.directionsUrl) {
-        const link = document.createElement('a');
-        link.className = 'directions-link';
-        link.href = ev.directionsUrl;
-        link.target = '_blank';
-        link.rel = 'noopener noreferrer';
-        link.textContent = 'Get Directions ↗';
-        footer.append(link);
-      }
-
-      body.append(desc, meta, footer);
-      article.append(banner, body);
-      container.append(article);
+      updateMusicUI();
     });
   }
 
-  /* 8. 3D Coverflow Photo Carousel */
-  function renderCarousel() {
+  /* 3 · 3D Glitter & Velvet Curtain Video Opening (with Blow Sensor + Tap) */
+  function initOpeningVideo() {
+    const intro = $('#intro');
+    const film = $('#film');
+    const meter = $('#meter');
+    const cv = $('#anim');
+    const micBtn = $('#mic');
+    const micT = $('#micT');
+    if (!intro || !film) return;
+
+    const VID = 'assets/ruby-hour/media/film-ruby2.mp4';
+    const META = 'assets/ruby-hour/media/film-ruby2.json';
+    const NAMES_AT = 2.2;
+
+    let opened = false;
+    let named = false;
+    let blow = 0;
+    let vidReady = false;
+    let mode = '';
+    let autoOK = null;
+    let DEC = null;
+
+    film.muted = true;
+    film.defaultMuted = true;
+    film.setAttribute('muted', '');
+    film.src = VID;
+    try {
+      film.load();
+    } catch {}
+
+    film.addEventListener('canplaythrough', () => {
+      if (!vidReady) {
+        vidReady = true;
+        plan();
+      }
+    });
+
+    try {
+      const wp = film.play();
+      if (wp && wp.then) {
+        wp.then(
+          () => {
+            autoOK = true;
+            if (!opened) {
+              film.pause();
+              try {
+                film.currentTime = 0;
+              } catch {}
+            }
+            vidReady = true;
+            plan();
+          },
+          e => {
+            if (e && e.name === 'NotAllowedError') {
+              autoOK = false;
+              prepDecode();
+              vidReady = true;
+              plan();
+            }
+          }
+        );
+      }
+    } catch {}
+
+    function prepDecode() {
+      if (DEC || !window.VideoDecoder || !window.fetch) return DEC;
+      DEC = Promise.all([
+        fetch(VID).then(r => r.arrayBuffer()),
+        fetch(META).then(r => r.json())
+      ]).then(([buf, m]) => {
+        const d = atob(m.desc);
+        const desc = new Uint8Array(d.length);
+        for (let i = 0; i < d.length; i += 1) desc[i] = d.charCodeAt(i);
+        const cfg = { codec: m.codec, codedWidth: m.w, codedHeight: m.h, description: desc };
+        return VideoDecoder.isConfigSupported(cfg).then(r => {
+          if (!r.supported) throw new Error('Unsupported');
+          return { buf: new Uint8Array(buf), m, cfg };
+        });
+      });
+      DEC.catch(() => {});
+      return DEC;
+    }
+
+    function playDecoded() {
+      if (mode === 'dec' || named) return;
+      mode = 'dec';
+      try {
+        film.pause();
+      } catch {}
+      const p = prepDecode();
+      if (!p) {
+        stillEnd();
+        return;
+      }
+      p.then(D => {
+        if (named) return;
+        const r = cv.getBoundingClientRect();
+        const dpr = Math.min(2, window.devicePixelRatio || 1);
+        const W = (cv.width = Math.round(r.width * dpr));
+        const Hc = (cv.height = Math.round(r.height * dpr));
+        const g = cv.getContext('2d');
+        const sc = Math.max(W / D.m.w, Hc / D.m.h);
+        const dw = D.m.w * sc;
+        const dh = D.m.h * sc;
+        const dx = (W - dw) / 2;
+        const dy = (Hc - dh) / 2;
+        const F = D.m.f;
+        const q = [];
+        let i = 0;
+        let t0 = 0;
+        const last = F[F.length - 1][2];
+        let done = false;
+
+        const dec = new VideoDecoder({
+          output: fr => q.push(fr),
+          error: () => {
+            if (!done) {
+              done = true;
+              stillEnd();
+            }
+          }
+        });
+        dec.configure(D.cfg);
+
+        function feed() {
+          while (i < F.length && q.length + dec.decodeQueueSize < 12) {
+            const f = F[i++];
+            dec.decode(
+              new EncodedVideoChunk({
+                type: f[3] ? 'key' : 'delta',
+                timestamp: f[2],
+                data: D.buf.subarray(f[0], f[0] + f[1])
+              })
+            );
+          }
+          if (i >= F.length) dec.flush().catch(() => {});
+        }
+        feed();
+
+        (function step(now) {
+          if (done) return;
+          if (!t0 && q.length) {
+            t0 = now;
+            intro.classList.add('is-seq', 'is-playing');
+          }
+          if (t0) {
+            const t = (now - t0) * 1000;
+            let fr = null;
+            while (q.length && q[0].timestamp <= t) {
+              if (fr) fr.close();
+              fr = q.shift();
+            }
+            if (fr) {
+              g.drawImage(fr, dx, dy, dw, dh);
+              fr.close();
+            }
+            if (t >= NAMES_AT * 1e6) showNames();
+            if (t > last + 40000 && i >= F.length && !q.length) {
+              done = true;
+              intro.classList.add('is-still');
+              showNames();
+              try {
+                dec.close();
+              } catch {}
+              return;
+            }
+          }
+          feed();
+          window.requestAnimationFrame(step);
+        })(performance.now());
+      }, () => stillEnd());
+
+      window.setTimeout(() => {
+        if (!named && !intro.classList.contains('is-seq')) stillEnd();
+      }, 9000);
+    }
+
+    function setBlow(v) {
+      blow = v;
+      if (meter) meter.style.setProperty('--blow', v.toFixed(3));
+    }
+
+    function showNames() {
+      if (named) return;
+      named = true;
+      intro.classList.add('is-names');
+      H.classList.remove('is-intro');
+      if (musicToggle) musicToggle.hidden = false;
+    }
+
+    function stillEnd() {
+      if (named) return;
+      try {
+        film.pause();
+      } catch {}
+      intro.classList.add('is-still', 'is-playing');
+      showNames();
+    }
+
+    function open(byTap) {
+      if (opened) return;
+      opened = true;
+      window.clearTimeout(autoT);
+      buzz([20, 30, 40]);
+      stopMic();
+      setBlow(0);
+      intro.classList.add('is-go');
+      intro.removeAttribute('role');
+      intro.removeAttribute('tabindex');
+      intro.setAttribute('aria-label', coupleNames);
+
+      if (byTap) startMusic();
+
+      if (!byTap && autoOK === false) {
+        playDecoded();
+        return;
+      }
+      mode = 'video';
+      try {
+        film.currentTime = 0;
+      } catch {}
+
+      const fail = () => {
+        if (byTap) stillEnd();
+        else playDecoded();
+      };
+      try {
+        const p = film.play();
+        if (p && p.then) p.then(() => {}, fail);
+      } catch {
+        fail();
+      }
+
+      window.setTimeout(() => {
+        if (mode === 'video' && !named && film.currentTime < 0.05) {
+          if (byTap) return;
+          try {
+            film.pause();
+          } catch {}
+          playDecoded();
+        }
+      }, 4000);
+
+      window.setTimeout(() => {
+        if (mode === 'video' && !named && film.currentTime < 0.3) stillEnd();
+      }, 10000);
+    }
+
+    film.addEventListener('playing', () => {
+      if (mode === 'video') intro.classList.add('is-playing');
+    });
+    film.addEventListener('timeupdate', () => {
+      if (mode === 'video' && film.currentTime >= NAMES_AT) showNames();
+    });
+    film.addEventListener('ended', () => {
+      if (mode === 'video') showNames();
+    });
+    film.addEventListener('error', () => {
+      if (opened && mode === 'video') playDecoded();
+    });
+
+    function tapOpen(e) {
+      if (e.target.closest('.mic')) return;
+      if (opened) {
+        startMusic();
+        return;
+      }
+      open(true);
+    }
+    intro.addEventListener('click', tapOpen);
+    intro.addEventListener('touchend', tapOpen);
+    intro.addEventListener('keydown', e => {
+      if (!opened && (e.key === 'Enter' || e.key === ' ')) {
+        e.preventDefault();
+        open(true);
+      }
+    });
+
+    /* Microphone blow detection (optional, with automatic fallback) */
+    const AC = window.AudioContext || window.webkitAudioContext;
+    const canMic = !!(AC && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) && !still;
+    let actx = null;
+    let an = null;
+    let stream = null;
+    let buf = null;
+    let micOn = false;
+    let micWait = false;
+    let needTap = false;
+    const calib = [];
+    let floor = 0.01;
+    let last = 0;
+    let autoT = 0;
+    let fb = null;
+    let base = null;
+    let nb = 0;
+
+    function plan() {
+      if (opened || micWait || !vidReady) return;
+      window.clearTimeout(autoT);
+      autoT = window.setTimeout(() => open(false), micOn ? 8000 : needTap ? 6000 : 3000);
+    }
+
+    function stopMic() {
+      micOn = false;
+      try {
+        if (stream) stream.getTracks().forEach(t => t.stop());
+      } catch {}
+      try {
+        if (actx) actx.close();
+      } catch {}
+      stream = null;
+      actx = null;
+    }
+
+    function noMic() {
+      micWait = false;
+      if (opened) return;
+      if (micBtn) micBtn.hidden = true;
+      setText('introBlow', 'Touch the glitter');
+      setText('introOr', 'and watch it fall away');
+      plan();
+    }
+
+    function begin() {
+      if (micOn || opened) return;
+      micOn = true;
+      micWait = false;
+      needTap = false;
+      intro.classList.add('is-mic');
+      setText('introOr', 'one gentle breath is enough');
+      last = performance.now();
+      window.requestAnimationFrame(sense);
+      plan();
+    }
+
+    function startMic() {
+      if (!canMic) {
+        noMic();
+        return;
+      }
+      if (!actx) {
+        try {
+          actx = new AC();
+        } catch {
+          noMic();
+          return;
+        }
+      }
+      if (actx.state !== 'running') {
+        try {
+          actx.resume();
+        } catch {}
+      }
+
+      const ready = () => {
+        if (!actx) return;
+        if (actx.state === 'running') {
+          begin();
+          return;
+        }
+        actx.resume().then(() => {
+          if (actx && actx.state === 'running') begin();
+        }, () => {});
+        window.setTimeout(() => {
+          if (!micOn && !opened) {
+            micWait = false;
+            needTap = true;
+            if (micBtn) micBtn.hidden = false;
+            if (micT) micT.textContent = 'Tap here, then blow';
+            plan();
+          }
+        }, 700);
+      };
+
+      if (stream) {
+        ready();
+        return;
+      }
+      micWait = true;
+      navigator.mediaDevices
+        .getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } })
+        .then(s => {
+          if (opened || !actx) {
+            s.getTracks().forEach(t => t.stop());
+            return;
+          }
+          stream = s;
+          const src = actx.createMediaStreamSource(s);
+          an = actx.createAnalyser();
+          an.fftSize = 1024;
+          an.smoothingTimeConstant = 0.3;
+          src.connect(an);
+          buf = new Uint8Array(an.fftSize);
+          ready();
+        })
+        .catch(() => noMic());
+    }
+
+    if (micBtn) {
+      micBtn.hidden = true;
+      micBtn.addEventListener('click', e => {
+        e.stopPropagation();
+        window.clearTimeout(autoT);
+        startMic();
+      });
+    }
+
+    function sense(now) {
+      if (!micOn || opened || !an) return;
+      const dt = Math.min(0.1, (now - last) / 1000);
+      last = now;
+      an.getByteTimeDomainData(buf);
+      let s = 0;
+      for (let i = 0; i < buf.length; i += 1) {
+        const v = (buf[i] - 128) / 128;
+        s += v * v;
+      }
+      const rms = Math.sqrt(s / buf.length);
+      if (!fb) {
+        fb = new Float32Array(an.frequencyBinCount);
+        base = new Float32Array(fb.length);
+      }
+      an.getFloatFrequencyData(fb);
+      const B = Math.min(fb.length, Math.round((4500 / (actx.sampleRate / 2)) * fb.length));
+      let sc = 0;
+      for (let k = 1; k < B; k += 1) {
+        const db = Math.max(-140, Number.isFinite(fb[k]) ? fb[k] : -140);
+        if (nb < 12) base[k] = (base[k] * nb + db) / (nb + 1);
+        else sc += Math.max(0, db - base[k]);
+      }
+      if (nb < 12) {
+        nb += 1;
+        calib.push(rms);
+        floor = calib.slice().sort((a, b) => a - b)[calib.length >> 1];
+        window.requestAnimationFrame(sense);
+        return;
+      }
+      sc /= Math.max(1, B - 1);
+      const thr = Math.max(0.012, floor * 2.2);
+      const on = sc > 7 || rms > thr;
+      if (sc < 3) {
+        for (let k = 1; k < B; k += 1) {
+          const d2 = Math.max(-140, Number.isFinite(fb[k]) ? fb[k] : -140);
+          base[k] = base[k] * 0.97 + d2 * 0.03;
+        }
+      }
+      setBlow(clamp(blow + (on ? dt / 0.15 : -dt * 0.8)));
+      if (blow >= 1) open(false);
+      else window.requestAnimationFrame(sense);
+    }
+
+    startMic();
+    window.setTimeout(() => {
+      if (!vidReady) {
+        vidReady = true;
+        plan();
+      }
+    }, 6000);
+  }
+
+  /* 4 · Continuous Falling Real Metallic Ruby & Gold Glitter */
+  function createGlitter(count = 85) {
+    const container = $('#glitterLayer');
+    if (!container) return;
+
+    container.innerHTML = '';
+    for (let i = 0; i < count; i += 1) {
+      const speck = document.createElement('span');
+      const isGold = i % 4 === 0;
+      const isFlare = i % 3 === 0;
+      speck.className = [
+        'glitter-speck',
+        isGold ? 'glitter-speck--gold' : 'glitter-speck--ruby',
+        isFlare ? 'glitter-speck--flare' : ''
+      ]
+        .filter(Boolean)
+        .join(' ');
+
+      const size = isFlare ? 8 + Math.random() * 8 : 4 + Math.random() * 5;
+      const opacity = (0.75 + Math.random() * 0.25).toFixed(2);
+      speck.style.left = `${Math.random() * 100}%`;
+      speck.style.width = `${size}px`;
+      speck.style.height = `${size}px`;
+      speck.style.setProperty('--glitter-opacity', opacity);
+      speck.style.animationDuration = `${7 + Math.random() * 9}s`;
+      speck.style.animationDelay = `${Math.random() * -18}s`;
+      speck.style.setProperty('--drift', `${Math.round(Math.random() * 110 - 55)}px`);
+      container.append(speck);
+    }
+  }
+
+  /* 5 · Rising Letter from Bordeaux Lace Envelope */
+  function initEnvelopeLetter() {
+    const env = $('#env');
+    const note = $('#note');
+    if (!env || !note) return;
+    let risen = false;
+
+    const envLayout = () => {
+      const eh = env.offsetHeight;
+      const nh = note.offsetHeight;
+      const top = eh * 0.12;
+      const lift = Math.max(0, top + nh - eh * 0.56);
+      env.style.marginTop = `${Math.max(0, lift - top + 40)}px`;
+      note.style.setProperty('--rise', `${risen ? -lift : 0}px`);
+      if (!risen) note.style.setProperty('--cut', `${Math.max(0, top + nh - eh + 16)}px`);
+    };
+
+    const rise = () => {
+      if (risen) return;
+      risen = true;
+      envLayout();
+      const t0 = performance.now();
+      const loop = n => {
+        const er = env.getBoundingClientRect();
+        const nr = note.getBoundingClientRect();
+        note.style.setProperty('--cut', `${Math.max(0, nr.bottom - er.bottom + 16)}px`);
+        if (n - t0 < 2800) window.requestAnimationFrame(loop);
+      };
+      window.requestAnimationFrame(loop);
+    };
+
+    envLayout();
+    window.addEventListener('resize', envLayout);
+    if (document.fonts) document.fonts.ready.then(envLayout);
+
+    if (still || !('IntersectionObserver' in window)) {
+      rise();
+    } else {
+      new IntersectionObserver(
+        (entries, observer) => {
+          if (entries[0].isIntersecting) {
+            rise();
+            observer.disconnect();
+          }
+        },
+        { threshold: 0.5 }
+      ).observe(env);
+    }
+  }
+
+  /* 6 · 3D Flipping Desk Calendar + Add to Calendar */
+  function initDeskCalendar() {
+    const pagesEl = $('#pages');
+    const dsec = $('#date');
+    const dstage = $('#dstage');
+    const desk = $('#desk');
+    const calAdd = $('#calAdd');
+    if (!pagesEl || !dsec || !dstage || !desk) return;
+
+    const MONTHS = [
+      'January', 'February', 'March', 'April', 'May', 'June',
+      'July', 'August', 'September', 'October', 'November', 'December'
+    ];
+    const wy = validDate.getFullYear();
+    const wm = validDate.getMonth();
+    const wd = validDate.getDate();
+
+    const list = [];
+    for (let k = 4; k >= 0; k -= 1) {
+      const dd = new Date(wy, wm - k, 1);
+      list.push([dd.getFullYear(), dd.getMonth()]);
+    }
+
+    function grid(y, m) {
+      let h = '<b>M</b><b>T</b><b>W</b><b>T</b><b>F</b><b>S</b><b>S</b>';
+      const lead = (new Date(y, m, 1).getDay() + 6) % 7;
+      const n = new Date(y, m + 1, 0).getDate();
+      for (let i = 0; i < lead; i += 1) h += '<span></span>';
+      for (let d = 1; d <= n; d += 1) {
+        const wkd = (lead + d - 1) % 7;
+        const me = y === wy && m === wm && d === wd;
+        const cls = me ? 'day' : wkd > 4 ? 'is-we' : '';
+        const ring = me
+          ? '<svg class="ring" viewBox="0 0 100 80"><path pathLength="1" d="M60 10C38 4 12 14 10 38s22 36 46 34 38-16 34-36S66 2 40 12"/></svg>'
+          : '';
+        h += `<span class="${cls}">${d}${ring}</span>`;
+      }
+      return h;
+    }
+
+    const N = list.length;
+    pagesEl.innerHTML = list
+      .map(
+        (it, i) =>
+          `<div class="pg" style="z-index:${50 - i}">` +
+          `<div class="pg__f"><p class="pg__m">${MONTHS[it[1]]}</p><p class="pg__y">${it[0]}</p><div class="pg__g">${grid(it[0], it[1])}</div></div>` +
+          `<div class="pg__b"></div></div>`
+      )
+      .join('');
+
+    const pgs = [...pagesEl.children];
+    let landed = false;
+    dsec.style.setProperty('--n', String(N - 1));
+
+    const ease = x => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+
+    const calTick = () => {
+      const r = dsec.getBoundingClientRect();
+      const span = r.height - window.innerHeight;
+      const p = still ? 1 : clamp(-r.top / Math.max(1, span));
+      const flips = N - 1;
+      const f = clamp(p / 0.8) * flips;
+
+      pgs.forEach((pg, i) => {
+        if (i >= flips) return;
+        const l = ease(clamp(f - i));
+        pg.style.setProperty('--a', (-l * 178).toFixed(2));
+        pg.style.setProperty('--o', l > 0.42 ? Math.max(0, 1 - (l - 0.42) / 0.2).toFixed(3) : '1');
+        pg.style.visibility = l > 0.62 ? 'hidden' : '';
+        const nx = pgs[i + 1];
+        if (nx) nx.firstChild.style.setProperty('--sh', (Math.sin(l * Math.PI) * 0.3).toFixed(3));
+      });
+
+      const L = p > 0.84;
+      if (L !== landed) {
+        landed = L;
+        desk.classList.toggle('is-landed', L);
+        dstage.classList.toggle('is-landed', L);
+        if (L) buzz(20);
+      }
+    };
+
+    window.addEventListener('scroll', () => window.requestAnimationFrame(calTick), { passive: true });
+    window.addEventListener('resize', calTick);
+    calTick();
+
+    if (calAdd) {
+      const startUTC = validDate.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
+      const endDate = new Date(validDate.getTime() + 4 * 3600 * 1000);
+      const endUTC = endDate.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
+      const venue = mainEvent.venue || config.venueName || '';
+      const gUrl =
+        `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(`${coupleNames} Wedding`)}` +
+        `&dates=${startUTC}/${endUTC}&location=${encodeURIComponent(venue)}` +
+        `&details=${encodeURIComponent(config.invitationMessage || '')}`;
+
+      calAdd.addEventListener('click', () => {
+        const isApple = /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent);
+        if (isApple) {
+          const ics = [
+            'BEGIN:VCALENDAR',
+            'VERSION:2.0',
+            'BEGIN:VEVENT',
+            `DTSTART:${startUTC}`,
+            `DTEND:${endUTC}`,
+            `SUMMARY:${coupleNames} Wedding`,
+            `LOCATION:${venue}`,
+            'END:VEVENT',
+            'END:VCALENDAR'
+          ].join('\r\n');
+          const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = 'wedding-invitation.ics';
+          a.click();
+          URL.revokeObjectURL(url);
+        } else {
+          window.open(gUrl, '_blank', 'noopener');
+        }
+      });
+    }
+  }
+
+  /* 7 · 3D Coverflow Photo Carousel */
+  let activeSlide = 0;
+  function initCarousel() {
     const track = $('#coverflowTrack');
     const dots = $('#coverflowDots');
     const stage = $('#coverflowStage');
     const items = Array.isArray(config.galleryImages) ? config.galleryImages : [];
-    if (!track || !dots || !items.length) return;
+    if (!track || !dots || !stage || !items.length) return;
 
     track.innerHTML = '';
     dots.innerHTML = '';
@@ -653,7 +862,6 @@
     items.forEach((item, idx) => {
       const card = document.createElement('div');
       card.className = 'coverflow-card';
-      card.dataset.index = String(idx);
 
       const img = document.createElement('img');
       img.src = item.src;
@@ -669,6 +877,7 @@
         if (idx !== activeSlide) {
           activeSlide = idx;
           updateCarousel();
+          startAutoplay();
         }
       });
       track.append(card);
@@ -680,19 +889,51 @@
       dot.addEventListener('click', () => {
         activeSlide = idx;
         updateCarousel();
+        startAutoplay();
       });
       dots.append(dot);
     });
 
+    function updateCarousel() {
+      const cards = $$('.coverflow-card', track);
+      const dotEls = $$('.coverflow-dot', dots);
+      const total = cards.length;
+      if (!total) return;
+
+      cards.forEach((card, idx) => {
+        let offset = idx - activeSlide;
+        if (offset < -1 && offset + total === 1) offset = 1;
+        if (offset > 1 && offset - total === -1) offset = -1;
+        if (total > 2) {
+          if (offset < -Math.floor(total / 2)) offset += total;
+          if (offset > Math.floor(total / 2)) offset -= total;
+        }
+
+        card.classList.remove(
+          'coverflow-card--center',
+          'coverflow-card--left',
+          'coverflow-card--right',
+          'coverflow-card--hidden'
+        );
+
+        if (offset === 0) card.classList.add('coverflow-card--center');
+        else if (offset === -1) card.classList.add('coverflow-card--left');
+        else if (offset === 1) card.classList.add('coverflow-card--right');
+        else card.classList.add('coverflow-card--hidden');
+      });
+
+      dotEls.forEach((dot, idx) => dot.classList.toggle('is-active', idx === activeSlide));
+    }
+
     let autoplayTimer;
-    const startAutoplay = () => {
+    function startAutoplay() {
       window.clearInterval(autoplayTimer);
       if (items.length <= 1) return;
       autoplayTimer = window.setInterval(() => {
         activeSlide = (activeSlide + 1) % items.length;
         updateCarousel();
       }, 3400);
-    };
+    }
     const stopAutoplay = () => window.clearInterval(autoplayTimer);
 
     const prev = () => {
@@ -711,7 +952,6 @@
     stage.addEventListener('mouseenter', stopAutoplay);
     stage.addEventListener('mouseleave', startAutoplay);
 
-    // Touch & mouse drag swipe
     let startX = 0;
     let dragging = false;
     stage.addEventListener('pointerdown', e => {
@@ -736,155 +976,71 @@
     startAutoplay();
   }
 
-  function updateCarousel() {
-    const cards = $$('.coverflow-card');
-    const dots = $$('.coverflow-dot');
-    const total = cards.length;
-    if (!total) return;
-
-    cards.forEach((card, idx) => {
-      let offset = idx - activeSlide;
-      if (offset < -1 && offset + total === 1) offset = 1;
-      if (offset > 1 && offset - total === -1) offset = -1;
-      if (total > 2) {
-        if (offset < -Math.floor(total / 2)) offset += total;
-        if (offset > Math.floor(total / 2)) offset -= total;
-      }
-
-      card.classList.remove(
-        'coverflow-card--center',
-        'coverflow-card--left',
-        'coverflow-card--right',
-        'coverflow-card--hidden'
-      );
-
-      if (offset === 0) card.classList.add('coverflow-card--center');
-      else if (offset === -1) card.classList.add('coverflow-card--left');
-      else if (offset === 1) card.classList.add('coverflow-card--right');
-      else card.classList.add('coverflow-card--hidden');
-    });
-
-    dots.forEach((dot, idx) => dot.classList.toggle('is-active', idx === activeSlide));
-  }
-
-  /* 9. Families & RSVP */
-  function renderFamilies() {
-    const renderList = (id, list) => {
-      const el = document.getElementById(id);
-      if (!el || !Array.isArray(list)) return;
-      el.innerHTML = '';
-      list.forEach(name => {
-        const p = document.createElement('p');
-        p.className = 'family-member';
-        p.textContent = name;
-        el.append(p);
-      });
+  /* 8 · Device-Perfect Countdown */
+  function initCountdown() {
+    const target = validDate.getTime();
+    const tick = () => {
+      const diff = Math.max(0, target - Date.now());
+      setText('cdDays', String(Math.floor(diff / 86400000)).padStart(2, '0'));
+      setText('cdHours', String(Math.floor((diff % 86400000) / 3600000)).padStart(2, '0'));
+      setText('cdMinutes', String(Math.floor((diff % 3600000) / 60000)).padStart(2, '0'));
+      setText('cdSeconds', String(Math.floor((diff % 60000) / 1000)).padStart(2, '0'));
     };
-    renderList('brideParentsList', config.brideParents);
-    renderList('groomParentsList', config.groomParents);
+    tick();
+    window.setInterval(tick, 1000);
   }
 
-  function initRsvpForm() {
-    const form = $('#rsvpForm');
-    const attendingSelect = $('#attendingSelect');
-    const guestCountGroup = $('#guestCountGroup');
-    const rsvpSuccess = $('#rsvpSuccess');
-    const resetBtn = $('#rsvpResetBtn');
-
-    if (!form) return;
-
-    attendingSelect.addEventListener('change', () => {
-      const isYes = attendingSelect.value === 'yes';
-      guestCountGroup.hidden = !isYes;
-    });
-
-    form.addEventListener('submit', e => {
-      e.preventDefault();
-      const name = $('#guestName').value.trim();
-      if (!name) {
-        showToast('Please enter your full name.');
-        return;
-      }
-      const attending = attendingSelect.value === 'yes';
-      const guests = $('#guestCount').value;
-
-      const waPhone = String(config.rsvpPhone || '').replace(/\D/g, '');
-      if (waPhone) {
-        const summary = [
-          `Hello! RSVP from ${name}`,
-          `Status: ${attending ? `Joyfully Accepts (${guests} guest/s)` : 'Regretfully Declines'}`
-        ].join('\n');
-        window.open(`https://wa.me/${waPhone}?text=${encodeURIComponent(summary)}`, '_blank', 'noopener');
-      }
-
-      form.hidden = true;
-      rsvpSuccess.hidden = false;
-      showToast('Thank you! Your RSVP has been recorded.');
-    });
-
-    resetBtn.addEventListener('click', () => {
-      rsvpSuccess.hidden = true;
-      form.hidden = false;
-    });
-  }
-
-  async function shareInvitation() {
-    const coupleNames = `${config.brideName || ''} & ${config.groomName || ''}`.trim();
-    const shareData = {
-      title: document.title,
-      text: `You are cordially invited to the wedding of ${coupleNames} (${config.saveTheDateLabel || ''})`.trim(),
-      url: window.location.href
-    };
-    try {
-      if (navigator.share) {
-        await navigator.share(shareData);
-      } else if (navigator.clipboard && window.isSecureContext) {
-        await navigator.clipboard.writeText(window.location.href);
-        showToast('Invitation link copied to clipboard!');
-      } else {
-        showToast('Copy the website URL from your browser to share.');
-      }
-    } catch (err) {
-      if (err.name !== 'AbortError') showToast('Unable to share from this browser.');
-    }
-  }
-
-  /* 10. Scroll Reveal */
-  let revealObserver;
-  function observeReveals() {
-    const els = $$('.reveal');
-    if (!('IntersectionObserver' in window)) {
-      els.forEach(el => el.classList.add('is-in-view'));
+  /* 9 · Scroll Reveal & Share */
+  function initScrollReveals() {
+    const els = $$('.rv');
+    if (still || !('IntersectionObserver' in window)) {
+      els.forEach(el => el.classList.add('is-in'));
       return;
     }
-    if (revealObserver) revealObserver.disconnect();
-    revealObserver = new IntersectionObserver(entries => {
-      entries.forEach(entry => {
-        if (entry.isIntersecting) {
-          entry.target.classList.add('is-in-view');
-          revealObserver.unobserve(entry.target);
-        }
-      });
-    }, { threshold: 0.12, rootMargin: '0px 0px -30px 0px' });
+    const io = new IntersectionObserver(
+      entries => {
+        entries.forEach(entry => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add('is-in');
+            io.unobserve(entry.target);
+          }
+        });
+      },
+      { rootMargin: '0px 0px -10% 0px' }
+    );
+    els.forEach(el => io.observe(el));
+  }
 
-    els.forEach(el => {
-      if (!el.classList.contains('is-in-view')) revealObserver.observe(el);
+  const shareBtn = $('#shareButton');
+  if (shareBtn) {
+    shareBtn.addEventListener('click', async () => {
+      const shareData = {
+        title: document.title,
+        text: `You are cordially invited to the wedding of ${coupleNames} (${config.weddingDateDisplay || ''})`.trim(),
+        url: window.location.href
+      };
+      try {
+        if (navigator.share) {
+          await navigator.share(shareData);
+        } else if (navigator.clipboard && window.isSecureContext) {
+          await navigator.clipboard.writeText(window.location.href);
+          showToast('Invitation link copied!');
+        } else {
+          showToast('Copy the website link from your browser to share.');
+        }
+      } catch (err) {
+        if (err.name !== 'AbortError') showToast('Unable to share from this browser.');
+      }
     });
   }
 
-  /* Wire Up Events & Initialize */
-  openButton.addEventListener('click', openInvitation);
-  musicToggle.addEventListener('click', toggleMusic);
-  $('#scratchRevealBtn').addEventListener('click', revealScratchCard);
-  if ($('#shareButton')) $('#shareButton').addEventListener('click', shareInvitation);
-  audio.addEventListener('ended', () => {
-    isPlaying = false;
-    updateMusicUI();
-  });
-
+  /* Initialize Everything */
   applyConfig();
-  createPetals(36);
-  createSnow(50);
-  initRsvpForm();
-  observeReveals();
+  initOpeningVideo();
+  createGlitter(85);
+  initEnvelopeLetter();
+  initDeskCalendar();
+  initCarousel();
+  initCountdown();
+  initScrollReveals();
 })();
